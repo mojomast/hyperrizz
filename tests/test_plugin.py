@@ -33,23 +33,45 @@ def test_registration_is_offline_and_results_are_json():
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
-    tools, hooks, skills = {}, {}, {}
-    class Host:
-        def register_tool(self, *, name, toolset, schema, handler, description="", emoji=""):
-            tools[name] = handler
-        def register_skill(self, name, path):
-            skills[name] = Path(path)
-        def register_hook(self, name, callback):
-            hooks[name] = callback
+    from hermes_sdk.testing import FakeServices, TestHost
+
     with patch("subprocess.Popen", side_effect=AssertionError("registration spawned a process")):
-        module.register(Host())
+        host = TestHost(module.plugin, services=FakeServices())
     manifest = yaml.safe_load((ROOT / "plugin.yaml").read_text())
-    assert set(tools) == set(manifest["provides_tools"])
-    assert set(hooks) == set(manifest["provides_hooks"])
+    assert not hasattr(module, "register")
+    declared = module.plugin.declarations()
+    assert set(declared["provides_tools"]) == set(manifest["provides_tools"])
+    assert set(declared["provides_hooks"]) == set(manifest["provides_hooks"])
+    skills = {item.name: ROOT / item.path for item in module.plugin.extensions}
     assert skills["production"].is_file()
-    with patch.object(module, "dispatch", return_value={"ok": False, "code": "bad"}):
-        for fn in tools.values():
-            assert json.loads(fn({"op": "bad"}))["code"] == "bad"
+    with host, patch.object(module, "dispatch", return_value={"ok": False, "code": "bad"}):
+        for name in declared["provides_tools"]:
+            assert json.loads(host.call_tool(name, {"op": "bad"}))["code"] == "bad"
+
+
+def test_sdk_hook_binds_project_to_session():
+    from hermes_sdk import tool
+    from hermes_sdk.hooks import ToolFinished
+    from hermes_sdk.testing import FakeServices, TestHost
+
+    name = "hyperrizz_hook_plugin"
+    spec = importlib.util.spec_from_file_location(name, ROOT / "__init__.py", submodule_search_locations=[str(ROOT)])
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    services = FakeServices(session_id="chat")
+    with TestHost(module.plugin, services=services) as host:
+        sdk = sys.modules[name + ".hyperrizz_plugin.hermes_adapter"]
+        with sdk.bind(services.to_services()):
+            store = sys.modules[name + ".hyperrizz_plugin.store"].Store()
+        service = sys.modules[name + ".hyperrizz_plugin.service"]
+        project = service.make_project(store, "Test film", "starter")
+        host.fire_hook(tool.finished, ToolFinished(
+            tool_name="hyperrizz_project", args={}, result=json.dumps({"ok": True, "project": project}),
+            session_id="chat"))
+        with store.db() as db:
+            row = db.execute("SELECT project FROM bindings WHERE session=?", ("chat",)).fetchone()
+        assert row[0] == project
 
 
 def test_strict_manifest():

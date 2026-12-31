@@ -82,8 +82,8 @@ def fingerprint(root):
 class Store:
     def __init__(self, root=None):
         if root is None:
-            from plugins.plugin_storage import plugin_data_dir
-            root = plugin_data_dir("hyperrizz")
+            from .hermes_adapter import data_dir
+            root = data_dir()
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.dbpath = self.root / "studio.sqlite3"

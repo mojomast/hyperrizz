@@ -23,7 +23,7 @@ def app(data, bundle, key):
         if request.url.path.startswith('/api/') and not secrets.compare_digest(request.headers.get('X-Test-Key',''),key):
             return JSONResponse({'ok':False},status_code=401)
         return await next(request)
-    api.include_router(mod.router,prefix='/api/plugins/hyperrizz')
+    api.include_router(mod._standalone_router,prefix='/api/plugins/hyperrizz')
     @api.get('/')
     def index():
         return HTMLResponse('<!doctype html><html><body style="margin:0;background:#080a0d"><div id="pane" style="width:720px;height:100vh;margin:auto"></div><script>window.testKey='+json.dumps(key)+'</script><script type="module" src="/app.js"></script></body></html>')

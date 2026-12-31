@@ -1,8 +1,11 @@
 """Hermes registrations stay fast, offline and profile-neutral."""
 from pathlib import Path
-import inspect
 import json
 
+from hermes_sdk import HookContext, Plugin, tool
+from hermes_sdk.hooks import ToolFinished
+
+from .hyperrizz_plugin import hermes_adapter as _sdk
 from .hyperrizz_plugin.service import dispatch, bind_tool_result
 
 
@@ -27,16 +30,32 @@ SCHEMAS = [
 ]
 
 
-def register(ctx):
-    ctx.register_skill("production", Path(__file__).parent / "SKILL.md")
-    ctx.register_hook("post_tool_call", bind_tool_result)
-    for spec in SCHEMAS:
-        def handler(args=None, _name=spec["name"], **kwargs):
-            # Serialization is enforced on every success and failure path.
-            return json.dumps(dispatch(_name, args or {}), ensure_ascii=False)
-        options = dict(name=spec["name"], toolset="hyperrizz", schema=spec,
-                       handler=handler, description=spec["description"], emoji="🎬")
-        params = inspect.signature(ctx.register_tool).parameters
-        if not any(p.kind == p.VAR_KEYWORD for p in params.values()):
-            options = {k: v for k, v in options.items() if k in params}
-        ctx.register_tool(**options)
+plugin = Plugin()
+_sdk.activate(plugin)
+plugin.skill("production", "SKILL.md")
+
+
+@plugin.on(tool.finished)
+def on_tool_finished(ctx: HookContext, event: ToolFinished) -> None:
+    with _sdk.bind(ctx.services):
+        payload = _sdk.event_payload(event)
+        bind_tool_result(**payload)
+
+
+def _handler(name):
+    def handler(args=None, **kwargs):
+        # Serialization is enforced on every success and failure path.
+        return json.dumps(dispatch(name, args or {}), ensure_ascii=False)
+    return handler
+
+
+for _spec in SCHEMAS:
+    _sdk.add_tool(
+        plugin,
+        name=_spec["name"],
+        toolset="hyperrizz",
+        schema=_spec,
+        handler=_handler(_spec["name"]),
+        description=_spec["description"],
+        emoji="🎬",
+    )
