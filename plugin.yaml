@@ -1,7 +1,7 @@
 manifest_version: 2
 api_version: 1
 name: hyperrizz
-version: "2.1.0"
+version: "2.2.0"
 description: >-
   Agent-led HyperFrames films with a live review pane, frame notes, revisions and
   on-demand full Studio. Runs local Node/Chromium/FFmpeg subprocesses and background
@@ -10,9 +10,13 @@ description: >-
 author: mojomast
 license: MIT
 homepage: https://github.com/mojomast/hyperrizz
-requires_hermes: ">=0.23.0"
-provides_tools: [hyperrizz_project, hyperrizz_review, hyperrizz_produce]
-provides_hooks: [post_tool_call]
+requires_hermes: ">=1.1.0"
+provides_tools:
+  - hyperrizz_produce
+  - hyperrizz_project
+  - hyperrizz_review
+provides_hooks:
+  - post_tool_call
 requires_env: []
 capabilities: []
 platforms: [linux, macos]

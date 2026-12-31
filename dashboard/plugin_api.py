@@ -126,3 +126,8 @@ def export_info(id: str):
             raise Problem("invalid_path", "Export path escapes the project.")
         return {"path": str(file), "name": f"hyperrizz-r{report['revision']}.mp4", "bytes": file.stat().st_size}
     return envelope(info)
+
+_adapter = __import__(_name + ".hermes_adapter", fromlist=["dashboard_backend"])
+dashboard_backend = _adapter.dashboard_backend(router)
+_standalone_router = router
+del router
